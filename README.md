@@ -6,12 +6,16 @@
 
 ## 功能
 
-- 在 magpie 的 Agent 页新增 **Poietica** 一行（图标、检测、模型选择、断开恢复）。
+- 在 magpie 的 Agent 页新增 **Poietica** 一行（图标、检测、模型选择、思考档位、断开恢复）。
 - 选中 magpie 模型后写入：
   - `%APPDATA%\Poietica\omp\agent\models.yml`：新增 `providers.magpie`，指向 magpie 网关，
     使用本 Agent 专属密钥 `magpie-poietica`，模型目录与 magpie 当前模型保持一致。
   - `%APPDATA%\Poietica\omp\agent\config.yml`：把 `modelRoles.default` 设为
     `magpie/<provider>/<model>`。
+- 思考档位：Poietica 行的 **thinking / 思考档位** 设置写入 `config.yml` 的
+  `defaultThinkingLevel`（`auto`、`minimal`、`low`、`medium`、`high`、`xhigh`、`max`；
+  未设置时 omp 默认 `high`），对应 `magpie poietica thinking <档位>`。只改这一个键，
+  断开 magpie 模型时保留该设置。
 - 模型映射对齐 magpie 内置 omp 适配（`internal/agent/omp.go`）：
   - `native_endpoints` 含 `/v1/messages` 时按 Anthropic Messages 直连，含 `/v1/responses` 时按 Responses，
     其余按 Chat Completions；
@@ -46,6 +50,7 @@ npm 安装的插件可通过 `magpie plugin update`、插件页该行的 **Updat
 - 模型切换：`D:\xiaojianc\poietica` 已加入外部文件热重载，运行中的 Poietica 约 1 秒内重读
   `models.yml`、`config.yml` 并刷新模型列表、供应商与默认模型；未包含该热重载的旧版 Poietica
   需要在切换后重启。
+- 思考档位：写入同一个 `config.yml`，随热重载生效，作用于新会话；在 Poietica 里仍可按会话临时切换。
 - 资源库（`AGENTS.md`、`mcp.json`、`skills/`）：新开会话时由 omp 读取，修改后重启 Poietica 最稳妥。
 - 如果之后在 Poietica 里手动改了默认模型，magpie 会把这一行标记为漂移，重新选择即恢复接线。
 - 若在 Poietica 模型页取消勾选过某些模型（`enabledModels` 非空），新出现的 magpie 模型默认不在

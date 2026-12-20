@@ -35,6 +35,25 @@ describe("agent descriptor", () => {
     })
     expect(agent.icon.startsWith("data:image/png;base64,")).toBe(true)
     expect(agent.notice).toContain("Poietica")
+    expect(agent.website).toBe("https://github.com/xiaojianc916/poietica")
+    expect(agent.descriptions.zh).toContain("Poietica")
+    expect(agent.settings).toHaveLength(1)
+    expect(agent.settings[0]).toMatchObject({
+      key: "thinking",
+      type: "choice",
+      default: "high",
+      file: "$APPDATA/Poietica/omp/agent/config.yml",
+      path: "defaultThinkingLevel",
+    })
+    expect(agent.settings[0].options.map((option) => option.value)).toEqual([
+      "auto",
+      "minimal",
+      "low",
+      "medium",
+      "high",
+      "xhigh",
+      "max",
+    ])
   })
 })
 
@@ -193,9 +212,78 @@ describe("connect", () => {
   })
 
   test("rejects a connect call without the gateway address or key", () => {
+    expect(() => connect()).toThrow("gateway")
     expect(() => connect({ models: [model()] })).toThrow("gateway")
     expect(() => connect({ gateway: { url: "http://127.0.0.1:3425", v1: "", key: "magpie-poietica" }, models: [] })).toThrow("gateway")
     expect(() => connect({ gateway: { url: "http://127.0.0.1:3425", v1: "http://127.0.0.1:3425/v1", key: "" }, models: [] })).toThrow("gateway")
+    expect(() => connect({ gateway: { url: "   ", v1: "http://127.0.0.1:3425/v1", key: "magpie-poietica" }, models: [] })).toThrow("gateway")
+    expect(() => connect({ gateway: { url: "http://127.0.0.1:3425", v1: "http://127.0.0.1:3425/v1", key: "   " }, models: [] })).toThrow("gateway")
+  })
+
+  test("keeps model ids that collide with Object.prototype keys", () => {
+    const out = connect({
+      gateway,
+      models: [
+        model({ id: "__proto__" }),
+        model({ id: "constructor" }),
+        model({ id: "toString" }),
+        model({ id: "deepseek/pro" }),
+      ],
+    })
+    expect(out["providers.magpie"].models.map((m) => m.id)).toEqual([
+      "__proto__",
+      "constructor",
+      "toString",
+      "deepseek/pro",
+    ])
+  })
+
+  test("normalizes effort names case-insensitively and keeps omp's order", () => {
+    const out = connect({
+      gateway,
+      models: [model({ efforts: ["HIGH", "high", "Low", "turbo", null, "xhigh", "minimal"] })],
+    })
+    expect(out["providers.magpie"].models[0].thinking).toEqual({
+      mode: "effort",
+      efforts: ["minimal", "low", "high", "xhigh"],
+    })
+  })
+
+  test("skips blank or malformed model entries", () => {
+    const out = connect({
+      gateway,
+      models: [null, "string", 42, {}, model({ id: "" }), model({ id: "  " }), model({ id: 0 }), model({ id: "deepseek/pro" })],
+    })
+    expect(out["providers.magpie"].models.map((m) => m.id)).toEqual(["0", "deepseek/pro"])
+  })
+
+  test("keeps the selected model when the catalog no longer lists it", () => {
+    const out = connect({
+      gateway,
+      models: [model({ id: "deepseek/flash" })],
+      model: model({ id: "deepseek/removed" }),
+    })
+    expect(out["providers.magpie"].models.map((m) => m.id)).toEqual(["deepseek/removed", "deepseek/flash"])
+
+    const listed = connect({
+      gateway,
+      models: [model({ id: "deepseek/pro" }), model({ id: "deepseek/flash" })],
+      model: model({ id: "deepseek/flash" }),
+    })
+    expect(listed["providers.magpie"].models.map((m) => m.id)).toEqual(["deepseek/pro", "deepseek/flash"])
+  })
+
+  test("keeps zero prices for a free model and trims numeric pricing", () => {
+    const out = connect({
+      gateway,
+      models: [
+        model({ pricing: { prompt: "0", completion: "0" } }),
+        model({ id: "a/b", pricing: { prompt: " 0.0000003 ", completion: 0.0000012 } }),
+      ],
+    })
+    const [free, trimmed] = out["providers.magpie"].models
+    expect(free.cost).toEqual({ input: 0, output: 0, cacheRead: 0, cacheWrite: 0 })
+    expect(trimmed.cost).toEqual({ input: 0.3, output: 1.2, cacheRead: 0, cacheWrite: 0 })
   })
 
   test("falls back to the id for non-string names and ignores negative prices", () => {

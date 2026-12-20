@@ -83,6 +83,14 @@ try {
   const row = run(["poietica"])
   check(row.stdout.includes("workbuddy/fast-model"), "poietica row reads the existing model")
 
+  const thinking = run(["poietica", "thinking", "high"])
+  check(thinking.status === 0, "poietica thinking setting is accepted")
+  check(read(configFile).includes("defaultThinkingLevel: high"), "poietica thinking setting writes config.yml")
+  const badThinking = run(["poietica", "thinking", "turbo"], { allowFailure: true })
+  check(badThinking.status !== 0, "poietica thinking refuses an unknown level")
+  run(["poietica", "thinking", "default"])
+  check(!read(configFile).includes("defaultThinkingLevel"), "poietica thinking reset removes the key")
+
   run(["provider", "add", "demo", "url=http://127.0.0.1:9/v1", "key=sk-test", "models=deepseek/pro,deepseek/flash,claude-opus-4-6"], {
     allowFailure: true,
   })
@@ -113,6 +121,11 @@ try {
   config = read(configFile)
   check(models.includes("id: demo/deepseek/max"), "poietica magpie sync adds a new catalog model")
   check(config.includes("default: magpie/demo2/claude-opus-4-6"), "poietica sync leaves the selected model alone")
+
+  run(["poietica", "thinking", "xhigh"])
+  run(["sync"])
+  check(read(configFile).includes("defaultThinkingLevel: xhigh"), "poietica sync keeps the thinking setting")
+  run(["poietica", "thinking", "default"])
 
   run(["library", "instructions", "extra", "poietica", "Always run the tests."])
   run(["library", "instructions", "agents", "poietica"])
