@@ -1,0 +1,167 @@
+import { describe, expect, test } from "bun:test"
+import { agent, connect } from "../poietica.agent.js"
+
+const gateway = { url: "http://127.0.0.1:3425", v1: "http://127.0.0.1:3425/v1", key: "magpie-poietica" }
+
+function model(overrides = {}) {
+  return {
+    id: "deepseek/pro",
+    name: "pro · DeepSeek",
+    context: 128000,
+    output: 8192,
+    images: false,
+    efforts: ["high", "low", "medium"],
+    ...overrides,
+  }
+}
+
+describe("agent descriptor", () => {
+  test("targets Poietica's bundled omp files under APPDATA", () => {
+    expect(agent.id).toBe("poietica")
+    expect(agent.id).toMatch(/^[a-z0-9][a-z0-9_-]{0,39}$/)
+    expect(agent.dir).toBe("$APPDATA/Poietica")
+    expect(agent.config).toBe("$APPDATA/Poietica/omp/agent/models.yml")
+    expect(agent.startup).toEqual({
+      config: "$APPDATA/Poietica/omp/agent/config.yml",
+      model: "modelRoles.default",
+    })
+    expect(agent.model).toBeUndefined()
+    expect(agent.prefix).toBe("magpie/")
+    expect(agent.icon.startsWith("data:image/png;base64,")).toBe(true)
+    expect(agent.notice).toContain("Poietica")
+  })
+})
+
+describe("connect", () => {
+  test("writes the magpie provider into providers.magpie", () => {
+    const out = connect({ gateway, models: [model()], agent: { id: "poietica" } })
+    expect(Object.keys(out)).toEqual(["providers.magpie"])
+    const provider = out["providers.magpie"]
+    expect(provider.baseUrl).toBe(gateway.v1)
+    expect(provider.api).toBe("openai-completions")
+    expect(provider.auth).toBe("apiKey")
+    expect(provider.apiKey).toBe(gateway.key)
+    expect(provider.compat).toEqual({ promptCacheSessionHeader: "x-session-affinity" })
+    expect(provider.models).toHaveLength(1)
+    expect(provider.models[0]).toEqual({
+      id: "deepseek/pro",
+      name: "pro · DeepSeek",
+      contextWindow: 128000,
+      maxTokens: 8192,
+      input: ["text"],
+      reasoning: true,
+      thinking: { mode: "effort", efforts: ["low", "medium", "high"] },
+    })
+  })
+
+  test("keeps omp's thinking order and drops unknown efforts", () => {
+    const out = connect({
+      gateway,
+      models: [model({ efforts: ["max", "turbo", "minimal", "xhigh"] })],
+    })
+    expect(out["providers.magpie"].models[0].thinking).toEqual({
+      mode: "effort",
+      efforts: ["minimal", "xhigh", "max"],
+    })
+  })
+
+  test("a model without efforts is not reasoning and has no thinking block", () => {
+    const out = connect({ gateway, models: [model({ efforts: [], images: true })] })
+    const entry = out["providers.magpie"].models[0]
+    expect(entry.reasoning).toBeUndefined()
+    expect(entry.thinking).toBeUndefined()
+    expect(entry.input).toEqual(["text", "image"])
+  })
+
+  test("native Responses models use openai-responses on the gateway's v1", () => {
+    const out = connect({
+      gateway,
+      models: [model({ id: "openai/gpt-5.4", native_endpoints: ["/v1/responses", "/v1/chat/completions"] })],
+    })
+    const entry = out["providers.magpie"].models[0]
+    expect(entry.api).toBe("openai-responses")
+    expect(entry.baseUrl).toBeUndefined()
+    expect(entry.thinking.mode).toBe("effort")
+  })
+
+  test("native Anthropic models use anthropic-messages on the gateway root", () => {
+    const out = connect({
+      gateway,
+      models: [
+        model({ id: "anthropic/claude-sonnet-4-5", native_endpoints: ["/v1/messages"] }),
+        model({ id: "anthropic/claude-opus-4-6", native_endpoints: ["/v1/messages"] }),
+        model({ id: "relay/opus-5.5", native_endpoints: ["/v1/messages"] }),
+      ],
+    })
+    const [legacy, adaptive, relay] = out["providers.magpie"].models
+    expect(legacy.api).toBe("anthropic-messages")
+    expect(legacy.baseUrl).toBe(gateway.url)
+    expect(legacy.thinking.mode).toBe("budget")
+    expect(adaptive.thinking.mode).toBe("anthropic-adaptive")
+    expect(relay.thinking.mode).toBe("anthropic-adaptive")
+  })
+
+  test("a model with only chat completions keeps provider defaults", () => {
+    const out = connect({
+      gateway,
+      models: [model({ native_endpoints: ["/v1/chat/completions"] })],
+    })
+    const entry = out["providers.magpie"].models[0]
+    expect(entry.api).toBeUndefined()
+    expect(entry.baseUrl).toBeUndefined()
+  })
+
+  test("maps per-token pricing from /v1/models to omp's per-million cost", () => {
+    const out = connect({
+      gateway,
+      models: [
+        model({
+          pricing: {
+            prompt: "0.0000003",
+            completion: "0.0000012",
+            input_cache_read: "0.00000003",
+            input_cache_write: "0.000000375",
+          },
+        }),
+      ],
+    })
+    expect(out["providers.magpie"].models[0].cost).toEqual({
+      input: 0.3,
+      output: 1.2,
+      cacheRead: 0.03,
+      cacheWrite: 0.375,
+    })
+  })
+
+  test("omits cost when pricing is absent or incomplete, filling missing cache prices with 0", () => {
+    const unpriced = connect({ gateway, models: [model()] })
+    expect(unpriced["providers.magpie"].models[0].cost).toBeUndefined()
+
+    const partial = connect({
+      gateway,
+      models: [model({ pricing: { prompt: "0.0000003", completion: "0.0000012" } })],
+    })
+    expect(partial["providers.magpie"].models[0].cost).toEqual({
+      input: 0.3,
+      output: 1.2,
+      cacheRead: 0,
+      cacheWrite: 0,
+    })
+
+    const bad = connect({ gateway, models: [model({ pricing: { prompt: "n/a" } })] })
+    expect(bad["providers.magpie"].models[0].cost).toBeUndefined()
+  })
+
+  test("deduplicates model ids and falls back to the picked model when models is empty", () => {
+    const out = connect({
+      gateway,
+      models: [model(), model(), model({ id: "deepseek/flash", name: "" })],
+    })
+    const entries = out["providers.magpie"].models
+    expect(entries.map((m) => m.id)).toEqual(["deepseek/pro", "deepseek/flash"])
+    expect(entries[1].name).toBe("deepseek/flash")
+
+    const fallback = connect({ gateway, models: [], model: model({ id: "deepseek/max" }) })
+    expect(fallback["providers.magpie"].models.map((m) => m.id)).toEqual(["deepseek/max"])
+  })
+})
