@@ -1,4 +1,4 @@
-# @magpie-community/agent-poietica
+# @xiaojianc/agent-poietica
 
 [Poietica](https://github.com/xiaojianc916/poietica) 作为 [magpie](https://usemagpie.ai) 的 Agent 插件：
 在 magpie 的 **Agent / 本机** 页面给 Poietica 选一个 magpie 的模型，magpie 把网关地址、本 Agent 专属
@@ -27,15 +27,21 @@
 
 ## 数据根
 
-Poietica 开发版与打包版统一使用 `%APPDATA%\Poietica` 作为唯一数据根
+Poietica 开发版与打包版统一使用 `%APPDATA%\Poietica` 作为唯一数据根，本插件只需要一个
+**Poietica** Agent 入口，不再区分开发版与打包版。
 
 ## 安装
 
 ```sh
+magpie plugin add @xiaojianc/agent-poietica
+# 或直接从本仓库目录安装：
 magpie plugin add D:\magpie-poietica
-# 或从仓库安装：
+# 或从 GitHub 仓库安装：
 magpie plugin add github:xiaojianc916/magpie-poietica#main
 ```
+
+npm 安装的插件可通过 `magpie plugin update`、插件页该行的 **Update** 按钮，或
+`magpie plugin autoupdate @xiaojianc/agent-poietica on` 更新。
 
 也可在 **设置 → 插件 → 已安装** 里添加目录路径。Agent 页显示 **Poietica** 一行，网关密钥为
 `magpie-poietica`。

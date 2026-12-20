@@ -1,5 +1,5 @@
 {
-  "name": "@magpie-community/agent-poietica",
+  "name": "@xiaojianc/agent-poietica",
   "version": "0.1.0",
   "description": "Poietica as a magpie agent: pick one of magpie's models for Poietica on the Agents page / Poietica 作为 magpie 的 Agent：在 Agent 页给它选 magpie 的模型",
   "type": "module",
@@ -36,5 +36,8 @@
   },
   "bugs": {
     "url": "https://github.com/xiaojianc916/magpie-poietica/issues"
+  },
+  "publishConfig": {
+    "access": "public"
   }
 }
