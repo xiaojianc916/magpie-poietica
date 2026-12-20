@@ -25,11 +25,6 @@
 - magpie 的模型目录变化时自动同步 `models.yml`（`Sync`）。
 - 选择 Poietica 自己的模型或断开连接时，magpie 把两个文件中它改过的键恢复原值。
 
-## 数据根
-
-Poietica 开发版与打包版统一使用 `%APPDATA%\Poietica` 作为唯一数据根，本插件只需要一个
-**Poietica** Agent 入口，不再区分开发版与打包版。
-
 ## 安装
 
 ```sh
