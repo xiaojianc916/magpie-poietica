@@ -8,56 +8,70 @@
 
 - 在 magpie 的 Agent 页新增一行（图标、检测、模型选择、断开恢复）。
 - 选中 magpie 模型后写入：
-  - `%APPDATA%\Poietica\omp\agent\models.yml`：新增 `providers.magpie`，指向 magpie 网关，
-    使用本 Agent 专属密钥 `magpie-poietica`，模型目录与 magpie 当前模型保持一致。
-  - `%APPDATA%\Poietica\omp\agent\config.yml`：把 `modelRoles.default` 设为
-    `magpie/<provider>/<model>`。
-- magpie 的模型目录变化时自动同步 `models.yml`（`Sync`）。
-- 选择 Poietica 自己的模型或断开连接时，magpie 把两个文件中它改过的键恢复原值。
+  - `omp/agent/models.yml`：新增 `providers.magpie`，指向 magpie 网关，使用本 Agent 专属密钥
+    `magpie-poietica`，模型目录与 magpie 当前模型保持一致。
+  - `omp/agent/config.yml`：把 `modelRoles.default` 设为 `magpie/<provider>/<model>`。
 - 模型映射对齐 magpie 内置 omp 适配（`internal/agent/omp.go`）：
   - `native_endpoints` 含 `/v1/messages` 时按 Anthropic Messages 直连，含 `/v1/responses` 时按 Responses，
     其余按 Chat Completions；
-  - 4.6 及以上的 Claude 使用 `anthropic-adaptive` 思考模式，其余 Anthropic 模型使用 `budget`；
-  - 推理档位按 omp 的顺序保存，附带每百万 token 的价格换算，供 Poietica 统计费用。
+  - Claude 4.6 及以上使用 `anthropic-adaptive` 思考模式，其余 Anthropic 模型使用 `budget`；
+  - 推理档位按 omp 的顺序保存；`maxTokens` 不超过上下文窗口；价格换算为 omp 的每百万 token `cost`；
+  - 请求带 `x-session-affinity` 会话头，并按 `magpie-poietica` 计入用量。
+- 接入 magpie 资源库（`library`），写入位置与 omp 一致：
+  - 指令：`omp/agent/AGENTS.md`
+  - MCP：`omp/agent/mcp.json`（`mcpFormat: "omp"`）
+  - 技能：`omp/agent/skills/`
+- magpie 的模型目录变化时自动同步 `models.yml`（`Sync`）。
+- 选择 Poietica 自己的模型或断开连接时，magpie 把两个文件中它改过的键恢复原值。
 
 ## 安装
 
-在 magpie 中从本地目录安装：
+### 打包版 Poietica（数据根 `%APPDATA%\Poietica`）
 
 ```sh
-magpie plugin add .        # 打包版 Poietica：%APPDATA%\Poietica
-magpie plugin add ./dev    # 源码开发版（bun run dev）：%APPDATA%\com.poietica.Poietica
+magpie plugin add D:\magpie-poietica
+# 或推送后按 magpie 的 git spec：
+magpie plugin add github:xiaojianc916/magpie-poietica#main
 ```
 
-或在 **设置 → 插件 → 已安装** 里添加目录路径。安装后打开 **Agent / 本机**，找到 **Poietica**
-（或 **Poietica Dev**）一行，在模型下拉框里选择 magpie 的模型。
+Agent 页显示为 **Poietica**，网关密钥为 `magpie-poietica`。
 
-nsh 的 `nsh.json` `dataDir` 只作用于打包版；`bun run dev` 的 nsh 开发宿主按 app id 使用
-`%APPDATA%\com.poietica.Poietica`，所以源码运行时安装 `./dev` 子包（见 [dev/README.md](dev/README.md)）。
+### 源码开发版（`bun run dev`，数据根 `%APPDATA%\com.poietica.Poietica`）
 
-## 注意
+nsh 的 `nsh.json` `dataDir` 只作用于打包版；开发宿主按 app id 使用默认数据根。源码运行时安装 `dev/` 子包：
 
-- 未改动过的 Poietica 在启动时读取 `models.yml` 与 `config.yml`；切换模型后重启 Poietica 生效。
-  `D:\xiaojianc\poietica` 已加入外部文件热重载：运行中的 Poietica 会在约 1 秒内重读
-  `models.yml`、`config.yml` 并刷新模型列表、供应商和默认模型，无需重启。
-- 根插件只修改 `%APPDATA%\Poietica`（打包版数据根）；`dev/` 子包只修改
-  `%APPDATA%\com.poietica.Poietica`（源码运行数据根）。
+```sh
+magpie plugin add D:\magpie-poietica\dev
+```
+
+Agent 页显示为 **Poietica Dev**，网关密钥为 `magpie-poietica-dev`。两套数据根并存时两行都会出现，
+各自只改自己数据根下的文件。详见 [dev/README.md](dev/README.md)。
+
+## 生效方式
+
+- 模型切换：`D:\xiaojianc\poietica` 已加入外部文件热重载，运行中的 Poietica 约 1 秒内重读
+  `models.yml`、`config.yml` 并刷新模型列表、供应商与默认模型；未包含该热重载的旧版 Poietica
+  需要在切换后重启。
+- 资源库（`AGENTS.md`、`mcp.json`、`skills/`）：新开会话时由 omp 读取，修改后重启 Poietica 最稳妥。
 - 如果之后在 Poietica 里手动改了默认模型，magpie 会把这一行标记为漂移，重新选择即恢复接线。
+- 若在 Poietica 模型页取消勾选过某些模型（`enabledModels` 非空），新出现的 magpie 模型默认不在
+  聊天模型选择器里，需要在模型页勾选启用；默认角色本身不受影响。
 
 ## 开发与测试
 
 ```sh
-bun test
+bun test           # 单元测试：模型映射、价格、边界、打包/开发双入口一致性
+bun run test:e2e   # 隔离沙箱端到端：需要 PATH 上的 magpie 或设置 MAGPIE_BIN
 ```
 
-隔离环境端到端测试（临时 HOME / APPDATA，不影响本机 magpie 配置）：
+`test:e2e` 使用临时 `HOME` / `APPDATA` / `XDG_*` 与独立的 `MAGPIE_ADDR`，不改动本机 magpie 或
+Poietica 的数据；校验安装、接线、原生 API 选择、`sync` 同步新模型、资源库写入，以及断开后
+`models.yml` / `config.yml` 逐字节恢复。
 
-```sh
-magpie plugin add .
-magpie poietica
-magpie poietica model magpie/<provider>/<model>
-magpie poietica disconnect
-```
+## 兼容性
+
+- 在 Windows 11、magpie 0.1.6875、Poietica 0.6.1（随包 omp 19.1.1）上验证。
+- 插件为单文件 moejs 模块，不依赖 Node API。
 
 ## 许可
 

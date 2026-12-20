@@ -32,6 +32,12 @@ export const agent = {
     model: "modelRoles.default",
   },
   prefix: "magpie/",
+  library: {
+    instructions: "$APPDATA/com.poietica.Poietica/omp/agent/AGENTS.md",
+    mcp: "$APPDATA/com.poietica.Poietica/omp/agent/mcp.json",
+    mcpFormat: "omp",
+    skills: "$APPDATA/com.poietica.Poietica/omp/agent/skills",
+  },
   ua: ["poietica"],
   website: "https://github.com/xiaojianc916/poietica",
   description:
@@ -55,8 +61,8 @@ function adaptiveOnly(id) {
 function perMillion(value) {
   if (value === undefined || value === null || value === "") return undefined
   const n = Number(value)
-  if (!isFinite(n)) return undefined
-  return Math.round(n * 1e12) / 1e6
+  if (!isFinite(n) || n < 0) return undefined
+  return Number((n * 1e6).toPrecision(12))
 }
 
 function effortsOf(list) {
@@ -83,9 +89,14 @@ function ompCostOf(pricing) {
   }
 }
 
+function positiveInt(value) {
+  if (typeof value !== "number" || !isFinite(value) || value <= 0) return undefined
+  return Math.floor(value)
+}
+
 function ompModelOf(model, gateway) {
   const id = String(model.id)
-  const entry = { id, name: model.name || id }
+  const entry = { id, name: typeof model.name === "string" && model.name !== "" ? model.name : id }
   const endpoints = Array.isArray(model.native_endpoints) ? model.native_endpoints : []
   let mode = "effort"
   if (endpoints.indexOf("/v1/responses") !== -1) {
@@ -96,9 +107,11 @@ function ompModelOf(model, gateway) {
     entry.baseUrl = gateway.url
     mode = adaptiveOnly(id) ? "anthropic-adaptive" : "budget"
   }
-  if (typeof model.context === "number" && model.context > 0) entry.contextWindow = model.context
-  if (typeof model.output === "number" && model.output > 0) entry.maxTokens = model.output
-  entry.input = model.images ? ["text", "image"] : ["text"]
+  const context = positiveInt(model.context)
+  const output = positiveInt(model.output)
+  if (context !== undefined) entry.contextWindow = context
+  if (output !== undefined) entry.maxTokens = context !== undefined && output > context ? context : output
+  entry.input = model.images === true ? ["text", "image"] : ["text"]
   const efforts = effortsOf(model.efforts)
   if (efforts.length > 0) {
     entry.reasoning = true
@@ -110,7 +123,23 @@ function ompModelOf(model, gateway) {
 }
 
 export function connect(input) {
-  const gateway = input.gateway
+  const gateway = input && input.gateway
+  if (
+    !gateway ||
+    typeof gateway.url !== "string" ||
+    typeof gateway.v1 !== "string" ||
+    typeof gateway.key !== "string" ||
+    gateway.url === "" ||
+    gateway.v1 === "" ||
+    gateway.key === ""
+  ) {
+    throw new Error("magpie gateway address and key are required")
+  }
+  const target = {
+    url: gateway.url.replace(/\/+$/, ""),
+    v1: gateway.v1.replace(/\/+$/, ""),
+    key: gateway.key,
+  }
   const models = Array.isArray(input.models) ? input.models : []
   const seen = {}
   const list = []
@@ -120,17 +149,17 @@ export function connect(input) {
     const id = String(m.id)
     if (seen[id]) continue
     seen[id] = true
-    list.push(ompModelOf(m, gateway))
+    list.push(ompModelOf(m, target))
   }
   if (list.length === 0 && input.model && input.model.id) {
-    list.push(ompModelOf(input.model, gateway))
+    list.push(ompModelOf(input.model, target))
   }
   return {
     "providers.magpie": {
-      baseUrl: gateway.v1,
+      baseUrl: target.v1,
       api: "openai-completions",
       auth: "apiKey",
-      apiKey: gateway.key,
+      apiKey: target.key,
       compat: { promptCacheSessionHeader: "x-session-affinity" },
       models: list,
     },

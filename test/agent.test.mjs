@@ -27,6 +27,12 @@ describe("agent descriptor", () => {
     })
     expect(agent.model).toBeUndefined()
     expect(agent.prefix).toBe("magpie/")
+    expect(agent.library).toEqual({
+      instructions: "$APPDATA/Poietica/omp/agent/AGENTS.md",
+      mcp: "$APPDATA/Poietica/omp/agent/mcp.json",
+      mcpFormat: "omp",
+      skills: "$APPDATA/Poietica/omp/agent/skills",
+    })
     expect(agent.icon.startsWith("data:image/png;base64,")).toBe(true)
     expect(agent.notice).toContain("Poietica")
   })
@@ -163,5 +169,47 @@ describe("connect", () => {
 
     const fallback = connect({ gateway, models: [], model: model({ id: "deepseek/max" }) })
     expect(fallback["providers.magpie"].models.map((m) => m.id)).toEqual(["deepseek/max"])
+  })
+
+  test("clamps maxTokens to the context window and floors numbers", () => {
+    const out = connect({
+      gateway,
+      models: [model({ context: 128000, output: 384000 }), model({ id: "a/b", context: 0, output: 8192.9 })],
+    })
+    const [clamped, noContext] = out["providers.magpie"].models
+    expect(clamped.contextWindow).toBe(128000)
+    expect(clamped.maxTokens).toBe(128000)
+    expect(noContext.contextWindow).toBeUndefined()
+    expect(noContext.maxTokens).toBe(8192)
+  })
+
+  test("normalizes trailing slashes on the gateway address", () => {
+    const out = connect({
+      gateway: { url: "http://127.0.0.1:3425///", v1: "http://127.0.0.1:3425/v1/", key: "magpie-poietica" },
+      models: [model({ id: "anthropic/claude-opus-4-6", native_endpoints: ["/v1/messages"] })],
+    })
+    expect(out["providers.magpie"].baseUrl).toBe("http://127.0.0.1:3425/v1")
+    expect(out["providers.magpie"].models[0].baseUrl).toBe("http://127.0.0.1:3425")
+  })
+
+  test("rejects a connect call without the gateway address or key", () => {
+    expect(() => connect({ models: [model()] })).toThrow("gateway")
+    expect(() => connect({ gateway: { url: "http://127.0.0.1:3425", v1: "", key: "magpie-poietica" }, models: [] })).toThrow("gateway")
+    expect(() => connect({ gateway: { url: "http://127.0.0.1:3425", v1: "http://127.0.0.1:3425/v1", key: "" }, models: [] })).toThrow("gateway")
+  })
+
+  test("falls back to the id for non-string names and ignores negative prices", () => {
+    const out = connect({
+      gateway,
+      models: [
+        model({ name: 42 }),
+        model({ id: "a/b", pricing: { prompt: "-1", completion: "0.000001" } }),
+        model({ id: "c/d", pricing: { prompt: "0.0000001875", completion: "0.0000005625" } }),
+      ],
+    })
+    const [numericName, negative, precise] = out["providers.magpie"].models
+    expect(numericName.name).toBe("deepseek/pro")
+    expect(negative.cost).toBeUndefined()
+    expect(precise.cost).toEqual({ input: 0.1875, output: 0.5625, cacheRead: 0, cacheWrite: 0 })
   })
 })

@@ -14,6 +14,12 @@ describe("dev companion descriptor", () => {
       model: "modelRoles.default",
     })
     expect(agent.prefix).toBe("magpie/")
+    expect(agent.library).toEqual({
+      instructions: "$APPDATA/com.poietica.Poietica/omp/agent/AGENTS.md",
+      mcp: "$APPDATA/com.poietica.Poietica/omp/agent/mcp.json",
+      mcpFormat: "omp",
+      skills: "$APPDATA/com.poietica.Poietica/omp/agent/skills",
+    })
   })
 })
 
