@@ -6,11 +6,12 @@
 
 ## 功能
 
-- 在 magpie 的 Agent 页新增一行（图标、检测、模型选择、断开恢复）。
+- 在 magpie 的 Agent 页新增 **Poietica** 一行（图标、检测、模型选择、断开恢复）。
 - 选中 magpie 模型后写入：
-  - `omp/agent/models.yml`：新增 `providers.magpie`，指向 magpie 网关，使用本 Agent 专属密钥
-    `magpie-poietica`，模型目录与 magpie 当前模型保持一致。
-  - `omp/agent/config.yml`：把 `modelRoles.default` 设为 `magpie/<provider>/<model>`。
+  - `%APPDATA%\Poietica\omp\agent\models.yml`：新增 `providers.magpie`，指向 magpie 网关，
+    使用本 Agent 专属密钥 `magpie-poietica`，模型目录与 magpie 当前模型保持一致。
+  - `%APPDATA%\Poietica\omp\agent\config.yml`：把 `modelRoles.default` 设为
+    `magpie/<provider>/<model>`。
 - 模型映射对齐 magpie 内置 omp 适配（`internal/agent/omp.go`）：
   - `native_endpoints` 含 `/v1/messages` 时按 Anthropic Messages 直连，含 `/v1/responses` 时按 Responses，
     其余按 Chat Completions；
@@ -24,28 +25,20 @@
 - magpie 的模型目录变化时自动同步 `models.yml`（`Sync`）。
 - 选择 Poietica 自己的模型或断开连接时，magpie 把两个文件中它改过的键恢复原值。
 
-## 安装
+## 数据根
 
-### 打包版 Poietica（数据根 `%APPDATA%\Poietica`）
+Poietica 开发版与打包版统一使用 `%APPDATA%\Poietica` 作为唯一数据根
+
+## 安装
 
 ```sh
 magpie plugin add D:\magpie-poietica
-# 或推送后按 magpie 的 git spec：
+# 或从仓库安装：
 magpie plugin add github:xiaojianc916/magpie-poietica#main
 ```
 
-Agent 页显示为 **Poietica**，网关密钥为 `magpie-poietica`。
-
-### 源码开发版（`bun run dev`，数据根 `%APPDATA%\com.poietica.Poietica`）
-
-nsh 的 `nsh.json` `dataDir` 只作用于打包版；开发宿主按 app id 使用默认数据根。源码运行时安装 `dev/` 子包：
-
-```sh
-magpie plugin add D:\magpie-poietica\dev
-```
-
-Agent 页显示为 **Poietica Dev**，网关密钥为 `magpie-poietica-dev`。两套数据根并存时两行都会出现，
-各自只改自己数据根下的文件。详见 [dev/README.md](dev/README.md)。
+也可在 **设置 → 插件 → 已安装** 里添加目录路径。Agent 页显示 **Poietica** 一行，网关密钥为
+`magpie-poietica`。
 
 ## 生效方式
 
@@ -60,7 +53,7 @@ Agent 页显示为 **Poietica Dev**，网关密钥为 `magpie-poietica-dev`。�
 ## 开发与测试
 
 ```sh
-bun test           # 单元测试：模型映射、价格、边界、打包/开发双入口一致性
+bun test           # 单元测试：模型映射、价格、边界
 bun run test:e2e   # 隔离沙箱端到端：需要 PATH 上的 magpie 或设置 MAGPIE_BIN
 ```
 
