@@ -67,6 +67,24 @@ bun run test:e2e   # 隔离沙箱端到端：需要 PATH 上的 magpie 或设置
 Poietica 的数据；校验安装、接线、原生 API 选择、`sync` 同步新模型、资源库写入，以及断开后
 `models.yml` / `config.yml` 逐字节恢复。
 
+## 发布
+
+先把 npm 令牌存到以下任一位置（不要提交到仓库）：
+
+- 环境变量 `NPM_TOKEN`；
+- 仓库根目录的 `.npm-token`（已加入 `.gitignore`）；
+- 用户目录的 `~/.npm-token-poietica`。
+
+然后执行：
+
+```sh
+bun run release                   # 发布当前版本
+bun run release:dry               # 只打包预演，不发布
+bun run release -- --otp 123456   # 需要 2FA 时
+```
+
+脚本会生成临时 npmrc、传给 `npm publish` 并在结束后删除，令牌不会出现在命令行或仓库里。
+
 ## 兼容性
 
 - 在 Windows 11、magpie 0.1.6875、Poietica 0.6.1（随包 omp 19.1.1）上验证。
