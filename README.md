@@ -56,35 +56,6 @@ npm 安装的插件可通过 `magpie plugin update`、插件页该行的 **Updat
 - 若在 Poietica 模型页取消勾选过某些模型（`enabledModels` 非空），新出现的 magpie 模型默认不在
   聊天模型选择器里，需要在模型页勾选启用；默认角色本身不受影响。
 
-## 开发与测试
-
-```sh
-bun test           # 单元测试：模型映射、价格、边界
-bun run test:e2e   # 隔离沙箱端到端：需要 PATH 上的 magpie 或设置 MAGPIE_BIN
-```
-
-`test:e2e` 使用临时 `HOME` / `APPDATA` / `XDG_*` 与独立的 `MAGPIE_ADDR`，不改动本机 magpie 或
-Poietica 的数据；校验安装、接线、原生 API 选择、`sync` 同步新模型、资源库写入，以及断开后
-`models.yml` / `config.yml` 逐字节恢复。
-
-## 发布
-
-先把 npm 令牌存到以下任一位置（不要提交到仓库）：
-
-- 环境变量 `NPM_TOKEN`；
-- 仓库根目录的 `.npm-token`（已加入 `.gitignore`）；
-- 用户目录的 `~/.npm-token-poietica`。
-
-然后执行：
-
-```sh
-bun run release                   # 发布当前版本
-bun run release:dry               # 只打包预演，不发布
-bun run release -- --otp 123456   # 需要 2FA 时
-```
-
-脚本会生成临时 npmrc、传给 `npm publish` 并在结束后删除，令牌不会出现在命令行或仓库里。
-
 ## 兼容性
 
 - 在 Windows 11、magpie 0.1.6875、Poietica 0.6.1（随包 omp 19.1.1）上验证。
