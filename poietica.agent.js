@@ -24,6 +24,21 @@ const OMP = "$APPDATA/Poietica/omp/agent"
 // Thinking levels omp 19 accepts, in omp's own order.
 const EFFORTS = ["minimal", "low", "medium", "high", "xhigh", "max"]
 
+// omp selectors carry a thinking level as a trailing ":level" suffix, and
+// older model lists sometimes accumulated it more than once when that
+// selector was read back as a model id. Strip every trailing level before
+// matching the catalog, so a selector never becomes a model of its own.
+const LEVEL_SUFFIX = new RegExp(`:(?:off|auto|${EFFORTS.join("|")})$`, "i")
+
+export function baseModelId(id) {
+  let out = String(id)
+  for (;;) {
+    const next = out.replace(LEVEL_SUFFIX, "")
+    if (next === out) return out
+    out = next
+  }
+}
+
 // Claude 4.6 and later only think adaptively (gateway/anthropic.go adaptiveOnly).
 const CLAUDE_VERSION =
   /(?:^|[^a-z0-9])(?:claude-)?(?:opus|sonnet|haiku|fable|mythos)-(\d{1,2})(?:[-.](\d{1,2}))?(?:[^0-9]|$)|claude-(\d+)(?:[-.](\d))?-(?:opus|sonnet|haiku)/i
@@ -175,17 +190,31 @@ function gatewayOf(value) {
 
 // Build omp's model list: catalog order, unique ids, plus the selected model
 // when the catalog no longer lists it so config.yml never names a missing
-// model.
+// model. A selected ref carrying omp's thinking suffix resolves back to the
+// catalog model instead of becoming a second entry with the suffix in its
+// name.
 function modelEntries(input, gateway) {
   const models = Array.isArray(input.models) ? input.models : []
+  const catalog = new Map()
+  for (let i = 0; i < models.length; i++) {
+    const model = models[i]
+    if (!model || typeof model !== "object" || model.id === undefined || model.id === null) continue
+    const id = String(model.id).trim()
+    if (id !== "" && !catalog.has(id)) catalog.set(id, model)
+  }
+  const canonicalIdOf = (raw) => (catalog.has(raw) ? raw : baseModelId(raw))
   const seen = new Set()
   const list = []
   const add = (model, atFront) => {
     if (!model || typeof model !== "object" || model.id === undefined || model.id === null) return
-    const id = String(model.id)
-    if (id.trim() === "" || seen.has(id)) return
+    const raw = String(model.id).trim()
+    if (raw === "") return
+    const id = canonicalIdOf(raw)
+    if (seen.has(id)) return
     seen.add(id)
-    const entry = ompModelOf(model, gateway)
+    const listed = catalog.get(id)
+    const entry = listed ? ompModelOf(listed, gateway) : ompModelOf({ ...model, id }, gateway)
+    if (!listed && (entry.name === raw || entry.name === "")) entry.name = id
     if (atFront) list.unshift(entry)
     else list.push(entry)
   }

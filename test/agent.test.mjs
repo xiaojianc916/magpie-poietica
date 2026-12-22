@@ -300,4 +300,27 @@ describe("connect", () => {
     expect(negative.cost).toBeUndefined()
     expect(precise.cost).toEqual({ input: 0.1875, output: 0.5625, cacheRead: 0, cacheWrite: 0 })
   })
+
+  test("strips accumulated thinking suffixes and reuses catalog metadata", () => {
+    const out = connect({
+      gateway,
+      models: [model()],
+      model: model({ id: "deepseek/pro:max:max:max", name: "deepseek/pro:max:max:max", context: 0, output: 0, efforts: [] }),
+    })
+    const entries = out["providers.magpie"].models
+    expect(entries).toHaveLength(1)
+    expect(entries[0].id).toBe("deepseek/pro")
+    expect(entries[0].name).toBe("pro · DeepSeek")
+    expect(entries[0].contextWindow).toBe(128000)
+    expect(entries[0].thinking).toEqual({ mode: "effort", efforts: ["low", "medium", "high"] })
+  })
+
+  test("stores a suffixed selected model not in the catalog under its cleaned id", () => {
+    const out = connect({
+      gateway,
+      models: [],
+      model: model({ id: "deepseek/gone:max:max", name: "deepseek/gone:max:max" }),
+    })
+    expect(out["providers.magpie"].models[0]).toMatchObject({ id: "deepseek/gone", name: "deepseek/gone" })
+  })
 })
